@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Das Eisdielen-Imperium</title>
+    <style>
+        :root {
+            --bg-color: #fdf6e3;
+            --primary: #ff8fa3; 
+            --text: #2c3e50;
+            --board-size: 550px;
+            --tile-size: 70px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* --- Header --- */
+        header {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+        }
+
+        h1 { color: var(--primary); margin: 0; text-shadow: 1px 1px 0 #fff; font-size: 1.5rem; }
+        
+        .btn-small {
+            background: #fff;
+            color: var(--text);
+            border: 2px solid #ddd;
+            padding: 5px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+        }
+
+        /* --- Layout --- */
+        #game-layout {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 30px;
+            padding: 20px;
+            width: 100%;
+            max-width: 1400px;
+        }
+
+        /* --- Board --- */
+        #board-container {
+            width: var(--board-size);
+            height: var(--board-size);
+            position: relative;
+            flex-shrink: 0;
+            margin: 20px;
+        }
+
+        #center-decoration {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 6rem;
+            animation: pulse 3s infinite ease-in-out;
+            pointer-events: none;
+            z-index: 0;
+            text-align: center;
+        }
+        #center-decoration div { font-size: 1.2rem; color: var(--text); opacity: 0.5; font-weight: bold; }
+
+        .tile {
+            width: var(--tile-size);
+            height: var(--tile-size);
+            position: absolute;
+            background: #fff;
+            border: 3px solid #eee;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+            transition: transform 0.2s, z-index 0.2s;
+            cursor: help;
+            z-index: 1;
+        }
+
+        .tile:hover { transform: scale(1.3); z-index: 100; border-color: #333 !important; }
+        .tile-icon { font-size: 2.5rem; line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.2)); }
+
+        /* Colors */
+        .tile.start, .tile.bank { background: #fff9c4; border-color: #fbc02d; }
+        .tile.buy { background: #fff3e0; border-color: #ffcc80; }
+        .tile.flavor { background: #f3e5f5; border-color: #ce93d8; }
+        .tile.empty { opacity: 0.6; background: #eee; border: 3px dashed #ccc; }
+        .tile.shop { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); border: 3px solid rgba(255,255,255,0.8); }
+
+        /* Player Token */
+        .player-token {
+            width: 28px; /* Größer für Avatar */
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.5);
+            position: absolute;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            background: #fff; /* Fallback */
+        }
+
+        /* --- Sidebar --- */
+        #sidebar {
+            flex: 1;
+            min-width: 320px;
+            max-width: 450px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+        }
+
+        .player-info {
+            background: #fdfdfd;
+            border: 1px solid #eee;
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 10px;
+            transition: all 0.3s;
+        }
+        .player-info.active {
+            border-left: 8px solid;
+            background: #fff;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            transform: scale(1.02);
+        }
+
+        .section-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            color: #888;
+            margin: 8px 0 4px 0;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .ice-rack { display: flex; flex-wrap: wrap; gap: 10px; min-height: 35px; padding: 5px; }
+
+        /* --- VISUAL ICE CREAM --- */
+        .visual-ice {
+            display: flex;
+            flex-direction: column-reverse;
+            align-items: center;
+            width: 30px;
+            margin-bottom: 5px;
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.2));
+            transition: transform 0.2s;
+            cursor: help;
+        }
+        .visual-ice:hover { transform: scale(1.4) translateY(-5px); z-index: 10; }
+        
+        .visual-cup {
+            width: 20px; height: 14px;
+            background: repeating-linear-gradient(45deg, #d7ccc8, #d7ccc8 2px, #a1887f 2px, #a1887f 3px);
+            border-radius: 2px 2px 10px 10px;
+            border: 1px solid #8d6e63;
+        }
+        .visual-scoop {
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            margin-bottom: -10px;
+            border: 1px solid rgba(255,255,255,0.4);
+            box-shadow: inset -2px -2px 5px rgba(0,0,0,0.1);
+        }
+
+        .f-Waldmeister { background: #66bb6a; }
+        .f-Vanille { background: #fff176; }
+        .f-Schoko { background: #795548; }
+        .f-Erdbeer { background: #ef5350; }
+        .f-Karamell { background: #ffa726; }
+        .f-Maracuja { background: #ffee58; }
+        .f-Schlumpf { background: #42a5f5; }
+
+        /* --- Character Select --- */
+        .avatar-grid {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 10px;
+        }
+        .avatar-option {
+            font-size: 2rem;
+            cursor: pointer;
+            border: 2px solid transparent;
+            border-radius: 50%;
+            padding: 5px;
+            transition: transform 0.2s;
+        }
+        .avatar-option:hover { transform: scale(1.2); background: #f0f0f0; }
+        .avatar-option.selected { border-color: var(--primary); background: #ffebee; }
+
+        .player-setup-row {
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        /* --- Buttons --- */
+        button {
+            background: #ccc;
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            width: 100%;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.1);
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 6px 0 rgba(0,0,0,0.1); filter: brightness(1.1); }
+        button:active { transform: translateY(2px); box-shadow: none; }
+        button.secondary { background: #90a4ae; }
+
+        .flavor-reveal {
+            background: #333; color: #fff;
+            padding: 4px 8px; border-radius: 4px;
+            font-size: 0.8rem; cursor: pointer;
+            user-select: none; text-align: center;
+        }
+        .flavor-reveal span { display: none; }
+        .flavor-reveal:active span { display: inline; }
+        .flavor-reveal:active b { display: none; }
+
+        /* --- Modals --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(3px);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 200;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: all; }
+        
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 450px;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+            max-height: 90vh; overflow-y: auto;
+        }
+
+        .ice-builder-options { text-align: left; margin: 15px 0; display: flex; gap: 20px; }
+        .option-column { flex: 1; }
+        label { display: flex; align-items: center; margin: 8px 0; cursor: pointer; font-size: 0.9rem; }
+        input[type="radio"], input[type="checkbox"] { transform: scale(1.3); margin-right: 8px; accent-color: var(--primary); }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.9); color: white;
+            padding: 8px 12px; border-radius: 6px;
+            font-size: 0.85rem; pointer-events: none;
+            top: -50px; left: 50%; transform: translateX(-50%);
+            white-space: pre; opacity: 0; transition: opacity 0.2s;
+            z-index: 1000; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+        .tile:hover .tooltip { opacity: 1; top: -60px; }
+
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.05); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .hidden { display: none !important; }
+
+        .rank-item {
+            padding: 10px; border-bottom: 1px solid #eee; 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .rank-bankrupt { opacity: 0.6; background: #ffebee; }
+        .badge-bankrupt { background: #d32f2f; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7em; margin-left: 5px; }
+        .badge-winner { background: #fbc02d; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 0.7em; margin-left: 5px; text-shadow:none; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Das Eisdielen-Imperium</h1>
+        <button class="btn-small" onclick="openRules()">📖 Anleitung</button>
+    </header>
+
+    <div id="game-layout">
+        <div id="board-container">
+            <div id="center-decoration">
+                🍨
+                <div>9 Felder</div>
+            </div>
+            <div id="board"></div>
+        </div>
+
+        <div id="sidebar">
+            
+            <div id="setup-panel" class="card">
+                <h2>Neues Spiel</h2>
+                <p>9 Felder. Schnelles Spiel. <strong>60 Geld</strong> Start.</p>
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;">
+                    <button style="background:var(--primary)" onclick="initCharacterSelect(2)">2 Spieler</button>
+                    <button style="background:var(--primary)" onclick="initCharacterSelect(3)">3 Spieler</button>
+                    <button style="background:var(--primary)" onclick="initCharacterSelect(4)">4 Spieler</button>
+                </div>
+            </div>
+
+            <div id="char-select-panel" class="card hidden">
+                <h2>Wählt eure Figuren</h2>
+                <div id="char-selectors"></div>
+                <button style="background:var(--primary)" onclick="finalizeSetup()">Spiel starten</button>
+            </div>
+
+            <div id="control-panel" class="card hidden">
+                <div class="status-header">
+                    <h3 id="turn-indicator" style="margin:0;">Spieler 1</h3>
+                    <div id="dice-display" style="font-size:2rem; font-weight:bold;">🎲 -</div>
+                </div>
+
+                <div id="action-area">
+                    <p id="message-log" style="min-height:3em; color:#555; font-style:italic;">Das Spiel beginnt...</p>
+                    <button id="roll-btn" onclick="rollDice()">Würfeln</button>
+                    <button id="end-turn-btn" class="hidden secondary" onclick="nextTurn()">Zug beenden</button>
+                </div>
+            </div>
+
+            <div id="players-list" class="card hidden">
+                <div id="players-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-rules" class="modal-overlay">
+        <div class="modal">
+            <h2>📜 Die Regeln</h2>
+            <div style="text-align:left; font-size:0.9rem; line-height:1.5; max-height:60vh; overflow-y:auto; padding-right:10px;">
+                <p><strong>Ziel:</strong> Sammle die meisten Eisbecher!</p>
+                <p><strong>Punkte:</strong> Anzahl Becher in der Theke + Anzahl gegessener Becher.</p>
+                <ul>
+                    <li><strong>Start:</strong> 60 Geld.</li>
+                    <li><strong>Feld 1 & 5:</strong> Eislabor (Kaufen).</li>
+                    <li><strong>Feld 0:</strong> Start & Bank (Geld).</li>
+                    <li><strong>Shops:</strong> Besuch beim Gegner? Passt die Karte? Zwangskauf!</li>
+                </ul>
+            </div>
+            <button class="secondary" onclick="closeModal('modal-rules')" style="margin-top:15px;">Alles klar</button>
+        </div>
+    </div>
+
+    <div id="modal-buy" class="modal-overlay">
+        <div class="modal">
+            <h2>🍦 Labor: Eis kreieren</h2>
+            <div class="ice-builder-options">
+                <div class="option-column">
+                    <strong>1. Basis (Pflicht)</strong><br>
+                    <label><input type="radio" name="std-flavor" value="Waldmeister" checked> 🟢 Waldmeister</label>
+                    <label><input type="radio" name="std-flavor" value="Vanille"> 🟡 Vanille</label>
+                    <label><input type="radio" name="std-flavor" value="Schoko"> 🟤 Schoko</label>
+                    <label><input type="radio" name="std-flavor" value="Erdbeer"> 🔴 Erdbeer</label>
+                </div>
+                <div class="option-column">
+                    <strong>2. Premium (5 Geld)</strong><br>
+                    <label><input type="checkbox" class="prem-flavor" value="Karamell"> 🟠 Karamell</label>
+                    <label><input type="checkbox" class="prem-flavor" value="Maracuja"> 🟡 Maracuja</label>
+                    <label><input type="checkbox" class="prem-flavor" value="Schlumpf"> 🔵 Schlumpf</label>
+                </div>
+            </div>
+            <div style="background:#f9f9f9; padding:10px; border-radius:8px; margin-bottom:15px; display:flex; justify-content:space-around;">
+                <div>Kosten:<br><strong><span id="calc-cost">4</span></strong></div>
+                <div>Verkaufswert:<br><strong style="color:var(--primary)"><span id="calc-price">8</span></strong></div>
+            </div>
+            <button style="background:var(--primary)" onclick="confirmBuyIceCream()">Herstellen</button>
+            <button class="secondary" style="margin-top:10px;" onclick="closeModal('modal-buy'); endTurnLogic();">Abbrechen</button>
+        </div>
+    </div>
+
+    <div id="modal-replace" class="modal-overlay">
+        <div class="modal">
+            <h2>Theke voll!</h2>
+            <p>Wähle einen Becher zum Wegwerfen:</p>
+            <div id="replace-list" style="display:flex; justify-content:center; gap:10px; margin:15px 0;"></div>
+            <button class="secondary" onclick="closeModal('modal-replace'); closeModal('modal-buy'); endTurnLogic();">Abbrechen</button>
+        </div>
+    </div>
+
+    <div id="modal-gameover" class="modal-overlay">
+        <div class="modal">
+            <div style="font-size:3rem;">🏆</div>
+            <h2>Spielende!</h2>
+            <p id="gameover-reason"></p>
+            <div style="font-size:0.9rem; color:#666; margin-bottom:10px;">Punkte = Theke (Anzahl) + Gegessen (Anzahl)</div>
+            <div id="winner-display" style="text-align:left; background:#fafafa; padding:15px; border-radius:8px; margin:15px 0; max-height:200px; overflow-y:auto;"></div>
+            <button style="background:var(--primary)" onclick="location.reload()">Neues Spiel</button>
+        </div>
+    </div>
+
+    <script>
+        const BOARD_TILES = 9;
+        const FLAVORS_STD = ["Waldmeister", "Vanille", "Schoko", "Erdbeer"];
+        const FLAVORS_PREM = ["Karamell", "Maracuja", "Schlumpf"];
+        const AVATARS = ["🤡", "👻", "👩", "👧🏻", "👨🏿‍🦰", "🐼", "🐙", "🐔"];
+        
+        const PLAYER_COLORS = ["#e53935", "#1e88e5", "#43a047", "#fdd835"];
+        const DEFAULT_NAMES = ["Rot", "Blau", "Grün", "Gelb"];
+
+        let state = {
+            players: [],
+            board: [],
+            turn: 0,
+            active: false
+        };
+
+        // Setup Variables
+        let setupPlayerCount = 0;
+        let selectedAvatars = {}; // { playerIndex: "🤡" }
+
+        /* --- SETUP FLOW --- */
+
+        function initCharacterSelect(count) {
+            setupPlayerCount = count;
+            document.getElementById('setup-panel').classList.add('hidden');
+            document.getElementById('char-select-panel').classList.remove('hidden');
+            
+            const container = document.getElementById('char-selectors');
+            container.innerHTML = "";
+
+            // Generate selectors for each player
+            for(let i=0; i<count; i++) {
+                // Default first ones if not chosen
+                selectedAvatars[i] = AVATARS[i];
+
+                const row = document.createElement('div');
+                row.className = "player-setup-row";
+                
+                const label = document.createElement('div');
+                label.innerHTML = `<strong style="color:${PLAYER_COLORS[i]}">Spieler ${i+1} (${DEFAULT_NAMES[i]})</strong> wählt:`;
+                row.appendChild(label);
+
+                const grid = document.createElement('div');
+                grid.className = "avatar-grid";
+                
+                AVATARS.forEach(av => {
+                    const opt = document.createElement('div');
+                    opt.className = "avatar-option" + (av === AVATARS[i] ? " selected" : ""); // Default selection
+                    opt.innerText = av;
+                    opt.onclick = () => {
+                        // Clear sibling selections
+                        Array.from(grid.children).forEach(c => c.classList.remove('selected'));
+                        opt.classList.add('selected');
+                        selectedAvatars[i] = av;
+                    };
+                    grid.appendChild(opt);
+                });
+
+                row.appendChild(grid);
+                container.appendChild(row);
+            }
+        }
+
+        function finalizeSetup() {
+            document.getElementById('char-select-panel').classList.add('hidden');
+            document.getElementById('control-panel').classList.remove('hidden');
+            document.getElementById('players-list').classList.remove('hidden');
+
+            createBoard(setupPlayerCount);
+            createPlayers(setupPlayerCount);
+            
+            state.active = true;
+            renderBoard();
+            updateUI();
+            log(`Spiel gestartet! ${state.players[0].name} beginnt.`);
+        }
+
+        function createPlayers(count) {
+            state.players = [];
+            for(let i=0; i<count; i++) {
+                state.players.push({
+                    id: i,
+                    name: DEFAULT_NAMES[i], // Could be custom, but sticking to color names for clarity
+                    avatar: selectedAvatars[i], // THE CHOSEN ONE
+                    color: PLAYER_COLORS[i],
+                    money: 60,
+                    pos: 0,
+                    flavorCard: getRandomFlavor(),
+                    collection: [], 
+                    bankrupt: false
+                });
+            }
+        }
+
+        function createBoard(playerCount) {
+            state.board = [];
+            
+            state.board.push({ type: 'bank', id: 0, tooltip: "Start & Bank: +10 Geld" });
+            state.board.push({ type: 'buy', id: 1, tooltip: "Eislabor: Kaufen" });
+            state.board.push({ type: 'shop', id: 2, owner: 0, inventory: [], tooltip: "Eisdiele Spieler 1" });
+            state.board.push({ type: 'flavor', id: 3, tooltip: "Karte ziehen" });
+
+            if (playerCount >= 3) {
+                state.board.push({ type: 'shop', id: 4, owner: 2, inventory: [], tooltip: "Eisdiele Spieler 3" });
+            } else {
+                 state.board.push({ type: 'empty', id: 4, tooltip: "Leer" });
+            }
+
+            state.board.push({ type: 'buy', id: 5, tooltip: "Eislabor: Kaufen" });
+            state.board.push({ type: 'shop', id: 6, owner: 1, inventory: [], tooltip: "Eisdiele Spieler 2" });
+            state.board.push({ type: 'flavor', id: 7, tooltip: "Karte ziehen" });
+
+            if (playerCount >= 4) {
+                state.board.push({ type: 'shop', id: 8, owner: 3, inventory: [], tooltip: "Eisdiele Spieler 4" });
+            } else {
+                 state.board.push({ type: 'empty', id: 8, tooltip: "Leer" });
+            }
+        }
+
+        function getRandomFlavor() {
+            return FLAVORS_STD[Math.floor(Math.random() * FLAVORS_STD.length)];
+        }
+
+        /* --- GAME LOGIC --- */
+        function rollDice() {
+            if (!state.active) return;
+            document.getElementById('roll-btn').disabled = true;
+
+            let rolls = 0;
+            const interval = setInterval(() => {
+                const val = Math.floor(Math.random() * 6) + 1;
+                document.getElementById('dice-display').innerText = "🎲 " + val;
+                rolls++;
+                if (rolls > 8) {
+                    clearInterval(interval);
+                    executeMove(val);
+                }
+            }, 60);
+        }
+
+        function executeMove(steps) {
+            const p = state.players[state.turn];
+            if(p.bankrupt) { nextTurn(); return; } 
+
+            p.pos = (p.pos + steps) % BOARD_TILES;
+            renderBoard(); 
+            setTimeout(() => handleTile(p.pos), 400);
+        }
+
+        function handleTile(pos) {
+            const p = state.players[state.turn];
+            const tile = state.board[pos];
+            
+            if (tile.type === 'bank') {
+                p.money += 10;
+                log("Start/Bank! +10 Geld.");
+                endTurnLogic();
+            }
+            else if (tile.type === 'empty') {
+                log("Leeres Feld.");
+                endTurnLogic();
+            }
+            else if (tile.type === 'flavor') {
+                p.flavorCard = getRandomFlavor();
+                log("Neue Geschmackskarte gezogen.");
+                endTurnLogic();
+            }
+            else if (tile.type === 'buy') {
+                log("Labor betreten...");
+                setTimeout(() => openBuyModal(), 500);
+            }
+            else if (tile.type === 'shop') {
+                handleShopVisit(p, tile);
+            }
+        }
+
+        function handleShopVisit(visitor, tile) {
+            if (tile.owner === visitor.id) {
+                log("Besuch in der eigenen Eisdiele.");
+                endTurnLogic();
+                return;
+            }
+
+            const owner = state.players[tile.owner];
+            if(owner.bankrupt) {
+                log("Filiale geschlossen.");
+                endTurnLogic();
+                return;
+            }
+
+            const matchIndex = tile.inventory.findIndex(cup => cup.std === visitor.flavorCard);
+
+            if (matchIndex !== -1) {
+                const cup = tile.inventory[matchIndex];
+                
+                setTimeout(() => {
+                    alert(`Zwangskauf!\nDeine Karte (${visitor.flavorCard}) passt zum "${cup.name}" von ${owner.name} (${owner.avatar}).\nPreis: ${cup.price} Geld.`);
+
+                    if (visitor.money >= cup.price) {
+                        visitor.money -= cup.price;
+                        owner.money += cup.price;
+                        
+                        const boughtCup = {...cup};
+                        visitor.collection.push(boughtCup);
+                        
+                        tile.inventory.splice(matchIndex, 1);
+                        visitor.flavorCard = getRandomFlavor();
+
+                        log(`${visitor.avatar} kauft Eis von ${owner.avatar}.`);
+                        endTurnLogic();
+                    } else {
+                        triggerGameOver(visitor.name);
+                    }
+                }, 100);
+            } else {
+                log(`Kein passendes Eis bei ${owner.name} (${owner.avatar}).`);
+                endTurnLogic();
+            }
+        }
+
+        /* --- SHOP LOGIC --- */
+        document.querySelectorAll('input[name="std-flavor"], .prem-flavor').forEach(el => {
+            el.addEventListener('change', updateCalc);
+        });
+
+        function updateCalc() {
+            let prems = document.querySelectorAll('.prem-flavor:checked');
+            if(prems.length > 2) {
+                this.checked = false; 
+                alert("Maximal 2 Premium-Kugeln!");
+                prems = document.querySelectorAll('.prem-flavor:checked');
+            }
+            const cost = 2 + 2 + (prems.length * 5);
+            document.getElementById('calc-cost').innerText = cost;
+            document.getElementById('calc-price').innerText = cost * 2;
+        }
+
+        function openBuyModal() {
+            document.querySelectorAll('.prem-flavor').forEach(c => c.checked = false);
+            document.querySelector('input[value="Waldmeister"]').checked = true;
+            updateCalc();
+            document.getElementById('modal-buy').classList.add('open');
+        }
+
+        function confirmBuyIceCream() {
+            const p = state.players[state.turn];
+            const cost = parseInt(document.getElementById('calc-cost').innerText);
+            
+            if (p.money < cost) {
+                alert("Zu wenig Geld!");
+                return;
+            }
+
+            const playerShops = state.board.filter(t => t.type === 'shop' && t.owner === p.id);
+            let targetShop = playerShops[0];
+            
+            if (!targetShop) {
+                alert("Fehler: Kein Shop gefunden.");
+                return;
+            }
+            
+            if (targetShop.inventory.length >= 3) {
+                 showReplaceModal(targetShop, cost);
+            } else {
+                buildAndPlaceIce(p, targetShop, cost);
+                closeModal('modal-buy');
+                endTurnLogic();
+            }
+        }
+
+        function showReplaceModal(shopTile, cost) {
+            const list = document.getElementById('replace-list');
+            list.innerHTML = '';
+            
+            shopTile.inventory.forEach((cup, idx) => {
+                const btn = document.createElement('div');
+                btn.style.cursor = 'pointer';
+                btn.innerHTML = `<div style="font-size:0.8rem;">Weg damit!</div>`;
+                btn.appendChild(createIceHtml(cup));
+                
+                btn.onclick = () => {
+                    shopTile.inventory.splice(idx, 1);
+                    buildAndPlaceIce(state.players[state.turn], shopTile, cost);
+                    closeModal('modal-replace');
+                    closeModal('modal-buy');
+                    endTurnLogic();
+                };
+                list.appendChild(btn);
+            });
+            document.getElementById('modal-replace').classList.add('open');
+        }
+
+        function buildAndPlaceIce(player, shopTile, cost) {
+            player.money -= cost;
+            const std = document.querySelector('input[name="std-flavor"]:checked').value;
+            const prems = Array.from(document.querySelectorAll('.prem-flavor:checked')).map(c => c.value);
+
+            let name = std;
+            if(prems.length) name += " mit " + prems.join(" & ");
+
+            const cup = {
+                std: std,
+                prems: prems,
+                price: cost * 2,
+                name: name
+            };
+
+            shopTile.inventory.push(cup);
+            log("Neues Eis in der Theke platziert.");
+        }
+
+        function endTurnLogic() {
+            updateUI();
+            renderBoard();
+            document.getElementById('roll-btn').classList.add('hidden');
+            document.getElementById('end-turn-btn').classList.remove('hidden');
+        }
+
+        function nextTurn() {
+            document.getElementById('end-turn-btn').classList.add('hidden');
+            document.getElementById('roll-btn').classList.remove('hidden');
+            document.getElementById('roll-btn').disabled = false;
+            document.getElementById('dice-display').innerText = "🎲 -";
+            
+            let nextIdx = (state.turn + 1) % state.players.length;
+            state.turn = nextIdx;
+            
+            updateUI();
+            log(`${state.players[state.turn].name} (${state.players[state.turn].avatar}) ist dran.`);
+        }
+
+        function triggerGameOver(loserName) {
+            state.active = false;
+            document.getElementById('gameover-reason').innerText = `${loserName} ist pleite!`;
+            
+            const loser = state.players.find(p => p.name === loserName);
+            if(loser) loser.bankrupt = true;
+
+            // SCORE CALCULATION
+            let ranking = state.players.map(p => {
+                const eatenCount = p.collection.length;
+                let shopCount = 0;
+                const myShops = state.board.filter(t => t.type === 'shop' && t.owner === p.id);
+                myShops.forEach(s => shopCount += s.inventory.length);
+
+                const totalScore = eatenCount + shopCount;
+                return { ...p, score: totalScore, detail: `${shopCount} Theke + ${eatenCount} Gegessen` };
+            });
+
+            ranking.sort((a,b) => {
+                if (a.bankrupt && !b.bankrupt) return 1;
+                if (!a.bankrupt && b.bankrupt) return -1;
+                return b.score - a.score;
+            });
+
+            let html = "";
+            ranking.forEach((p, i) => {
+                let statusClass = p.bankrupt ? 'rank-bankrupt' : '';
+                let badge = "";
+                if (i === 0 && !p.bankrupt) badge = `<span class="badge-winner">👑 Gewinner</span>`;
+                if (p.bankrupt) badge = `<span class="badge-bankrupt">☠️ Bankrott</span>`;
+
+                html += `<div class="rank-item ${statusClass}">
+                    <div>
+                        <strong style="color:${p.color}; font-size:1.2rem; margin-right:5px;">${p.avatar}</strong> 
+                        <strong>${p.name}</strong> ${badge}
+                    </div>
+                    <div style="text-align:right">
+                        <strong>${p.score} Punkte</strong><br>
+                        <small style="color:#888">(${p.detail})</small>
+                    </div>
+                </div>`;
+            });
+            
+            document.getElementById('winner-display').innerHTML = html;
+            document.getElementById('modal-gameover').classList.add('open');
+        }
+
+        function log(msg) { document.getElementById('message-log').innerText = msg; }
+        function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+        function openRules() { document.getElementById('modal-rules').classList.add('open'); }
+
+        function createIceHtml(cup) {
+            const container = document.createElement('div');
+            container.className = 'visual-ice';
+            container.title = `${cup.std} ${cup.prems.length > 0 ? '+ ' + cup.prems.join(', ') : ''}\nWert: ${cup.price}`;
+
+            const base = document.createElement('div');
+            base.className = 'visual-cup';
+            container.appendChild(base);
+
+            const stdScoop = document.createElement('div');
+            stdScoop.className = `visual-scoop f-${cup.std}`;
+            container.appendChild(stdScoop);
+
+            cup.prems.forEach(p => {
+                const pScoop = document.createElement('div');
+                pScoop.className = `visual-scoop f-${p}`;
+                container.appendChild(pScoop);
+            });
+            return container;
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            
+            const radius = 220; 
+            const centerX = 275; 
+            const centerY = 275; 
+
+            state.board.forEach((tile, i) => {
+                const el = document.createElement('div');
+                el.className = `tile ${tile.type}`;
+                
+                const angle = (2 * Math.PI / BOARD_TILES) * i - (Math.PI / 2);
+                const x = centerX + radius * Math.cos(angle) - 35;
+                const y = centerY + radius * Math.sin(angle) - 35;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+
+                if (tile.type === 'shop') {
+                    el.style.backgroundColor = state.players[tile.owner].color;
+                    // Use avatar in tooltip if available
+                    const ownerName = state.players[tile.owner].name;
+                    const ownerAv = state.players[tile.owner].avatar;
+                    tile.tooltip = `Eisdiele: ${ownerName} ${ownerAv}`;
+                    el.setAttribute('title', tile.tooltip); // Native Browser tooltip fallback
+                }
+
+                const tt = document.createElement('div');
+                tt.className = 'tooltip';
+                tt.innerText = tile.tooltip;
+                el.appendChild(tt);
+
+                const iconDiv = document.createElement('div');
+                iconDiv.className = 'tile-icon';
+                if(tile.type === 'bank') iconDiv.innerText = "💰";
+                if(tile.type === 'buy') iconDiv.innerText = "🍦"; 
+                if(tile.type === 'flavor') iconDiv.innerText = "❓";
+                if(tile.type === 'shop') iconDiv.innerText = "🍨"; 
+                el.appendChild(iconDiv);
+
+                state.players.forEach((p, pIdx) => {
+                    if (p.pos === i) {
+                        const token = document.createElement('div');
+                        token.className = 'player-token';
+                        token.style.backgroundColor = p.color; // Randfarbe
+                        // Display Avatar inside token
+                        token.innerText = p.avatar;
+                        
+                        // Offset slightly so multiple players don't cover each other
+                        token.style.transform = `translate(${pIdx*6 - 10}px, ${pIdx*6}px)`;
+                        el.appendChild(token);
+                    }
+                });
+
+                boardEl.appendChild(el);
+            });
+        }
+
+        function updateUI() {
+            const list = document.getElementById('players-container');
+            list.innerHTML = '';
+
+            const currentPlayer = state.players[state.turn];
+            
+            const rollBtn = document.getElementById('roll-btn');
+            rollBtn.style.backgroundColor = currentPlayer.color;
+            rollBtn.style.color = (currentPlayer.name === 'Gelb') ? '#333' : 'white';
+
+            document.getElementById('turn-indicator').innerText = `Am Zug: ${currentPlayer.name} ${currentPlayer.avatar}`;
+            document.getElementById('turn-indicator').style.color = currentPlayer.color;
+
+            state.players.forEach((p, idx) => {
+                const card = document.createElement('div');
+                card.className = `player-info ${idx === state.turn ? 'active' : ''}`;
+                if(idx === state.turn) card.style.borderColor = p.color;
+                
+                const header = document.createElement('div');
+                header.style.display = 'flex';
+                header.style.justifyContent = 'space-between';
+                header.alignItems = 'center';
+                header.innerHTML = `
+                    <div>
+                        <span style="font-size:1.5rem; margin-right:5px;">${p.avatar}</span>
+                        <strong style="color:${p.color}; font-size:1.1em;">${p.name}</strong>
+                    </div>
+                    <span style="background:#eee; padding:2px 8px; border-radius:10px; height:fit-content;">💰 ${p.money}</span>
+                `;
+                card.appendChild(header);
+
+                const secret = document.createElement('div');
+                secret.style.marginTop = "5px";
+                if (idx === state.turn) {
+                    secret.innerHTML = `<div class="flavor-reveal"><b>Geheime Karte (halten)</b><span>Sorte: ${p.flavorCard}</span></div>`;
+                } else {
+                    secret.innerHTML = `<div style="font-size:0.8rem; color:#aaa;">Karte verdeckt</div>`;
+                }
+                card.appendChild(secret);
+
+                const myShops = state.board.filter(t => t.type === 'shop' && t.owner === p.id);
+                
+                const shopLabel = document.createElement('div');
+                shopLabel.className = 'section-label';
+                shopLabel.innerText = `Theke (Verkauf)`;
+                card.appendChild(shopLabel);
+
+                const shopRack = document.createElement('div');
+                shopRack.className = 'ice-rack';
+                
+                let anyIce = false;
+                myShops.forEach(shop => {
+                    shop.inventory.forEach(cup => {
+                        shopRack.appendChild(createIceHtml(cup));
+                        anyIce = true;
+                    });
+                });
+                if(!anyIce) shopRack.innerHTML = "<small style='color:#ccc'>Leer</small>";
+                card.appendChild(shopRack);
+
+                const collLabel = document.createElement('div');
+                collLabel.className = 'section-label';
+                collLabel.innerText = "Gegessen (Punkte)";
+                card.appendChild(collLabel);
+
+                const collRack = document.createElement('div');
+                collRack.className = 'ice-rack';
+                if (p.collection.length === 0) collRack.innerHTML = "<small style='color:#ccc'>-</small>";
+                
+                p.collection.forEach(cup => {
+                    collRack.appendChild(createIceHtml(cup));
+                });
+                card.appendChild(collRack);
+
+                list.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
